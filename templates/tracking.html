@@ -1,0 +1,573 @@
+{% raw %}
+<script type="text/x-template" id="tracking-template">
+    <section class="tracking-center">
+        <header class="content-header tracking-header">
+            <div>
+                <div class="tracking-eyebrow">
+                    求职管理 · 进度跟踪
+                </div>
+                <h2>
+                    投递进度
+                </h2>
+                <p>
+                    从投递到面试，留住每一步的进展。
+                </p>
+            </div>
+            <div class="tracking-actions">
+                <button class="track-btn" @click="showConnections=true; error=''">
+                    <i class="bi bi-link-45deg">
+                    </i>
+                    官网连接
+                </button>
+                <button class="track-btn primary" @click="openCreate()">
+                    <i class="bi bi-plus-lg">
+                    </i>
+                    新增记录
+                </button>
+            </div>
+        </header>
+        <div class="tracking-notice" role="status" v-if="message">
+            {{ message }}
+            <button @click="message=''" aria-label="关闭提示">
+                ×
+            </button>
+        </div>
+        <div class="tracking-notice error" role="alert" v-if="error && !showEditor && !showConnections">
+            {{ error }}
+        </div>
+        <div class="tracking-summary">
+            <button
+                v-for="item in summary"
+                :key="item.label"
+                class="tracking-metric"
+                :class="{active:stage===item.stage}"
+                @click="stage=item.stage; loadRecords()"
+            >
+                <i class="bi" :class="item.icon">
+                </i>
+                <strong>
+                    {{ item.value }}
+                </strong>
+                <span>
+                    {{ item.label }}
+                </span>
+            </button>
+        </div>
+        <section class="tracking-upcoming" v-if="upcoming.length">
+            <h3>
+                <i class="bi bi-calendar-event">
+                </i>
+                即将到来的面试
+                <small>
+                    北京时间
+                </small>
+            </h3>
+            <button v-for="record in upcoming" :key="record.id" @click="details(record)">
+                <span>
+                    {{ date(record.interview_at) }}
+                </span>
+                <strong>
+                    {{ record.company_name }} · {{ record.job_title }}
+                </strong>
+                <small>
+                    {{ record.interview_round || '轮次未知' }}
+                </small>
+            </button>
+        </section>
+        <form class="tracking-toolbar" @submit.prevent="loadRecords">
+            <div class="tracking-search">
+                <i class="bi bi-search">
+                </i>
+                <input v-model="query" placeholder="搜索公司或岗位" aria-label="搜索投递记录">
+            </div>
+            <select v-model="stage" @change="loadRecords" aria-label="投递阶段">
+                <option :value="''">
+                    全部阶段
+                </option>
+                <option v-for="(label,key) in meta.stages" :value="key" :key="key">
+                    {{ label }}
+                </option>
+            </select>
+            <button class="track-btn" type="submit" :disabled="loading">
+                筛选
+            </button>
+            <button class="track-btn" type="button" @click="refresh" :disabled="loading">
+                <i class="bi bi-arrow-clockwise">
+                </i>
+                刷新
+            </button>
+            <button class="track-btn" type="button" @click="exportRecords">
+                <i class="bi bi-download">
+                </i>
+                导出
+            </button>
+        </form>
+        <p class="tracking-caption">
+            {{ records.length }} 条记录 · 官网同步状态与投递阶段分别显示；信息未知时不推测结果。
+        </p>
+        <div class="tracking-empty" v-if="loading && !records.length">
+            <div class="loading-spinner">
+            </div>
+            <p>
+                正在读取投递记录…
+            </p>
+        </div>
+        <div class="tracking-empty" v-else-if="!records.length">
+            <div class="tracking-empty-icon">
+                <i class="bi bi-send">
+                </i>
+            </div>
+            <h3>
+                {{ allTotal ? '没有符合条件的记录' : '让每一次投递都有迹可循' }}
+            </h3>
+            <p>
+                {{ allTotal ? '试试其他关键词或阶段。' : '从岗位卡片加入跟踪，或新增一条已有的投递记录。' }}
+            </p>
+            <button class="track-btn primary" @click="openCreate()">
+                新增投递记录
+            </button>
+        </div>
+        <div class="tracking-records" v-else>
+            <article class="tracking-card" v-for="record in records" :key="record.id">
+                <div class="tracking-card-head">
+                    <div class="tracking-company-icon">
+                        {{ record.company_name.slice(0,1) }}
+                    </div>
+                    <div class="tracking-card-title">
+                        <span>
+                            {{ record.company_name }}
+                        </span>
+                        <h3>
+                            <button @click="details(record)">
+                                {{ record.job_title }}
+                            </button>
+                        </h3>
+                    </div>
+                    <span class="tracking-stage" :class="record.stage">
+                        {{ record.stage_label }}
+                    </span>
+                </div>
+                <div class="tracking-card-meta">
+                    <span>
+                        <i class="bi bi-send">
+                        </i>
+                        投递日期 {{ record.applied_at || '未知' }}
+                    </span>
+                    <span>
+                        <i class="bi bi-calendar3">
+                        </i>
+                        {{ record.interview_at ? date(record.interview_at) : '面试时间未知' }}
+                    </span>
+                </div>
+                <p v-if="record.remote_status" class="tracking-raw">
+                    官网：{{ record.remote_status }}
+                    <span v-if="record.manual_stage">
+                        · 已应用人工阶段
+                    </span>
+                </p>
+                <p v-if="record.notes" class="tracking-notes">
+                    {{ record.notes }}
+                </p>
+                    <p class="tracking-caption" v-if="record.capture_method==='snapshot'">
+                        网页快照 · 仅反映读取时可见的信息，需要手动更新
+                    </p>
+                    <p class="tracking-warning" v-else-if="record.connection_id && record.connection_state !== 'connected'">
+                    {{ meta.connection_states[record.connection_state] || '连接状态未知' }} · 展示上次已知进度
+                </p>
+                <footer>
+                    <span>
+                        {{ record.source_label }} · {{ record.last_seen_at ? '最近读取 '+date(record.last_seen_at) : '尚未从官网读取' }}
+                    </span>
+                    <div>
+                        <button class="track-text" @click="openEdit(record)">
+                            编辑
+                        </button>
+                        <button class="track-text" @click="details(record)">
+                            时间线
+                            <i class="bi bi-arrow-right">
+                            </i>
+                        </button>
+                    </div>
+                </footer>
+            </article>
+        </div>
+    </section>
+    <div class="modal-overlay tracking-overlay" v-if="showEditor" @click.self="!saving && (showEditor=false)">
+        <section class="modal-content tracking-dialog" role="dialog" aria-modal="true" aria-labelledby="tracking-editor-title">
+            <div class="modal-header">
+                <h3 id="tracking-editor-title">
+                    {{ editingId ? '编辑投递记录' : '新增投递记录' }}
+                </h3>
+                <button class="modal-close" @click="showEditor=false" :disabled="saving" aria-label="关闭编辑">
+                    ×
+                </button>
+            </div>
+            <form @submit.prevent="saveRecord">
+                <div class="modal-body tracking-form">
+                    <p class="tracking-notice error" v-if="error" role="alert">
+                        {{ error }}
+                    </p>
+                    <label>
+                        公司名称
+                        <input v-model="form.company_name" required maxlength="200" placeholder="例如：上海创智学院">
+                    </label>
+                    <label>
+                        岗位名称
+                        <input v-model="form.job_title" required maxlength="200" placeholder="例如：具身智能算法实习生">
+                    </label>
+                    <label class="wide">
+                        岗位原始链接
+                        <input v-model="form.job_url" type="url" placeholder="https://...">
+                    </label>
+                    <label>
+                        人工阶段
+                        <select v-model="form.manual_stage" aria-label="人工阶段">
+                            <option :value="''">
+                                跟随官网 / 未知
+                            </option>
+                            <option v-for="(label,key) in meta.stages" :key="key" :value="key">
+                                {{ label }}
+                            </option>
+                        </select>
+                    </label>
+                    <label>
+                        投递日期
+                        <input v-model="form.applied_at" type="date">
+                    </label>
+                    <label>
+                        下一场面试（北京时间）
+                        <input v-model="form.interview_at" type="datetime-local">
+                    </label>
+                    <label>
+                        面试轮次
+                        <input v-model="form.interview_round" placeholder="例如：技术一面；未确认可留空">
+                    </label>
+                    <label class="wide">
+                        面试地点 / 会议链接
+                        <input v-model="form.interview_location" placeholder="未收到安排可留空">
+                    </label>
+                    <label class="wide">
+                        个人备注
+                        <textarea v-model="form.notes" rows="4" maxlength="10000" placeholder="准备事项、联系人、反馈等">
+                        </textarea>
+                    </label>
+                    <p class="tracking-caption wide">
+                        保存到本机；未知信息留空。人工阶段不会被官网同步覆盖，选择“跟随官网”可取消人工修正。
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button class="track-btn" type="button" @click="showEditor=false" :disabled="saving">
+                        取消
+                    </button>
+                    <button class="track-btn primary" type="submit" :disabled="saving">
+                        {{ saving ? '保存中…' : '保存记录' }}
+                    </button>
+                </div>
+            </form>
+        </section>
+    </div>
+    <div class="modal-overlay tracking-overlay" v-if="selected && !showEditor" @click.self="selected=null">
+        <section class="modal-content tracking-dialog" role="dialog" aria-modal="true" aria-labelledby="tracking-detail-title">
+            <div class="modal-header">
+                <div>
+                    <small>
+                        {{ selected.company_name }}
+                    </small>
+                    <h3 id="tracking-detail-title">
+                        {{ selected.job_title }}
+                    </h3>
+                </div>
+                <button class="modal-close" @click="selected=null" aria-label="关闭时间线">
+                    ×
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="tracking-detail-status">
+                    <span class="tracking-stage" :class="selected.stage">
+                        {{ selected.stage_label }}
+                    </span>
+                    <span>
+                        {{ selected.source_label }}
+                    </span>
+                    <button class="track-text" @click="openEdit(selected)">
+                        编辑记录
+                    </button>
+                </div>
+                <p class="tracking-raw" v-if="selected.remote_status">
+                    官网原文：{{ selected.remote_status }}
+                </p>
+                <p class="tracking-caption" v-if="selected.manual_stage">
+                    人工阶段优先展示，官网变化仍会记录在下方。
+                </p>
+                <div class="tracking-detail-grid">
+                    <div>
+                        <small>
+                            投递日期
+                        </small>
+                        <p>
+                            {{ selected.applied_at || '未知' }}
+                        </p>
+                    </div>
+                    <div>
+                        <small>
+                            下一场面试
+                        </small>
+                        <p>
+                            {{ date(selected.interview_at) }}
+                        </p>
+                    </div>
+                    <div>
+                        <small>
+                            轮次
+                        </small>
+                        <p>
+                            {{ selected.interview_round || '未知' }}
+                        </p>
+                    </div>
+                    <div>
+                        <small>
+                            地点 / 会议链接
+                        </small>
+                        <p>
+                            {{ selected.interview_location || '未知' }}
+                        </p>
+                    </div>
+                </div>
+                <p class="tracking-detail-notes" v-if="selected.notes">
+                    {{ selected.notes }}
+                </p>
+                <a class="track-text" :href="selected.job_url" target="_blank" rel="noopener noreferrer" v-if="selected.job_url">
+                    打开岗位原文
+                    <i class="bi bi-box-arrow-up-right">
+                    </i>
+                </a>
+                <h4 class="tracking-timeline-title">
+                    进度时间线
+                </h4>
+                <ol class="tracking-timeline">
+                    <li v-for="event in selected.events" :key="event.id">
+                        <span class="tracking-event-dot">
+                        </span>
+                        <strong>
+                            {{ eventLabel(event) }} · {{ event.stage_label }}
+                        </strong>
+                        <p>
+                            {{ event.raw_status }}
+                        </p>
+                        <p v-if="event.detail.interview_at">
+                            面试安排：{{ date(event.detail.interview_at) }}
+                        </p>
+                        <p v-if="event.detail.interview_round">
+                            轮次：{{ event.detail.interview_round }}
+                        </p>
+                        <small>
+                            观察 / 记录于 {{ date(event.observed_at) }}
+                        </small>
+                        <small v-if="event.occurred_at">
+                            官网提供的发生时间：{{ event.occurred_at }}
+                        </small>
+                    </li>
+                </ol>
+            </div>
+        </section>
+    </div>
+    <div class="modal-overlay tracking-overlay" v-if="showConnections" @click.self="showConnections=false">
+        <section
+            class="modal-content tracking-dialog tracking-connections"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tracking-connections-title"
+        >
+            <div class="modal-header">
+                <h3 id="tracking-connections-title">
+                    官网连接
+                </h3>
+                <button class="modal-close" @click="showConnections=false" aria-label="关闭官网连接">
+                    ×
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="tracking-notice">
+                    首批入口：上海创智学院、华为、字节跳动。公开入口已核对；个人投递页未登录验证的来源会明确标注，不会假报自动同步成功。
+                </p>
+                <ol class="tracking-login-guide">
+                    <li>
+                        <strong>
+                            添加连接
+                        </strong>
+                        <span>
+                            选择公司并保存入口。
+                        </span>
+                    </li>
+                    <li>
+                        <strong>
+                            打开浏览器登录
+                        </strong>
+                        <span>
+                            点击公司卡片上的按钮，在弹出的官网自行登录并进入投递记录。
+                        </span>
+                    </li>
+                    <li>
+                        <strong>
+                            完成登录
+                        </strong>
+                        <span>
+                            回到这里点击该按钮，加密保存本机会话。保存会话不代表个人页已适配。
+                        </span>
+                    </li>
+                </ol>
+                <p class="tracking-notice error" v-if="error" role="alert">
+                    {{ error }}
+                </p>
+                <form class="tracking-form tracking-connection-form" @submit.prevent="addConnection">
+                    <label>
+                        官网来源
+                        <select v-model="connectionForm.source_id" @change="sourceChanged">
+                            <option v-for="source in meta.sources" :key="source.id" :value="source.id">
+                                {{ source.name }}
+                            </option>
+                        </select>
+                    </label>
+                    <label>
+                        公司名称
+                        <input v-model="connectionForm.company_name" required maxlength="200">
+                    </label>
+                    <label>
+                        账号备注（不填密码）
+                        <input v-model="connectionForm.account_label" placeholder="例如：校招账号" maxlength="100">
+                    </label>
+                    <label v-if="connectionForm.source_id==='manual'">
+                        个人中心链接
+                        <input v-model="connectionForm.portal_url" type="url" required>
+                    </label>
+                    <div class="tracking-form-action">
+                        <button class="track-btn primary" type="submit" :disabled="saving">
+                            添加连接
+                        </button>
+                    </div>
+                </form>
+                <details class="tracking-snapshot-import">
+                    <summary>已在日常浏览器登录？导入应聘记录网页文本</summary>
+                    <p class="tracking-caption">当前支持飞书招聘的带志愿顺序记录页。复制页面正文和地址后先预览，再保存；不需要密码或 Cookie，不会把未显示的面试安排推断出来。</p>
+                    <div class="tracking-form">
+                        <label>对应官网连接
+                            <select v-model="snapshotForm.connection_id" aria-label="快照官网连接" @change="snapshotPreview=[]">
+                                <option :value="''">请选择</option>
+                                <option v-for="connection in connections" :key="connection.id" :value="connection.id">{{ connection.company_name }} · {{ connection.account_label || '默认账号' }}</option>
+                            </select>
+                        </label>
+                        <label>应聘记录页地址
+                            <input v-model="snapshotForm.page_url" type="url" @input="snapshotPreview=[]" placeholder="https://.../campus/position/application">
+                        </label>
+                        <label class="wide">官网页面正文
+                            <textarea v-model="snapshotForm.page_text" rows="7" maxlength="100000" @input="snapshotPreview=[]" placeholder="在官网应聘记录页面按 Ctrl+A、Ctrl+C，然后粘贴到这里"></textarea>
+                        </label>
+                    </div>
+                    <div class="tracking-actions">
+                        <button class="track-btn" @click="readSnapshot(true)" :disabled="saving">解析预览</button>
+                        <button class="track-btn primary" v-if="snapshotPreview.length" @click="readSnapshot(false)" :disabled="saving">保存网页快照</button>
+                    </div>
+                    <ul class="tracking-snapshot-preview" v-if="snapshotPreview.length">
+                        <li v-for="record in snapshotPreview" :key="record.external_id">{{ record.job_title }} · {{ record.applied_at }} 投递 · 官网：{{ record.remote_status }}</li>
+                    </ul>
+                </details>
+                <article class="tracking-connection" v-for="connection in connections" :key="connection.id">
+                    <header>
+                        <div>
+                            <h4>
+                                {{ connection.company_name }}
+                            </h4>
+                            <small>
+                                {{ connection.account_label || '默认账号' }}
+                            </small>
+                        </div>
+                        <span class="tracking-stage" :class="{rejected:connection.state==='error'}">
+                            {{ meta.connection_states[connection.state] || connection.state }}
+                        </span>
+                    </header>
+                    <p>
+                        {{ sourceFor(connection)?.note }}
+                    </p>
+                    <p class="tracking-caption">
+                        最后成功同步：{{ date(connection.last_success_at) }}
+                    </p>
+                    <div class="tracking-schedule" v-if="sourceFor(connection)?.verified">
+                        <label>自动同步间隔
+                            <select v-model.number="connection.sync_interval_minutes" :disabled="saving || !!connection.auto_sync" aria-label="自动同步间隔">
+                                <option :value="60">每小时</option>
+                                <option :value="240">每4小时</option>
+                                <option :value="720">每12小时</option>
+                                <option :value="1440">每天</option>
+                            </select>
+                        </label>
+                        <button class="track-btn" @click="saveSchedule(connection,!connection.auto_sync)" :disabled="saving || taskFor(connection)?.state==='running'">
+                            {{ connection.auto_sync ? '关闭自动同步' : '开启自动同步' }}
+                        </button>
+                        <small v-if="connection.auto_sync">{{ connection.next_sync_at ? '下次 '+date(connection.next_sync_at) : '已暂停，请重新连接官网' }}</small>
+                        <small v-else>默认关闭；请先成功同步一次。开启后每次启动立即更新，运行期间按间隔同步。</small>
+                    </div>
+                    <p class="tracking-warning" v-if="connection.last_error">
+                        {{ connection.last_error }}
+                    </p>
+                    <p role="status" v-if="taskFor(connection)">
+                        {{ taskFor(connection).message }}
+                    </p>
+                    <div class="tracking-actions">
+                        <a class="track-btn" :href="connection.portal_url" target="_blank" rel="noopener noreferrer">
+                            官网入口
+                            <i class="bi bi-box-arrow-up-right">
+                            </i>
+                        </a>
+                        <template v-if="connection.source_id!=='manual'">
+                            <button class="track-btn" @click="action(connection,'login')" :disabled="saving || taskFor(connection)?.state==='running'">
+                                打开浏览器登录
+                            </button>
+                            <button
+                                class="track-btn primary"
+                                @click="action(connection,'sync')"
+                                :disabled="saving || !sourceFor(connection)?.verified || taskFor(connection)?.state==='running'"
+                            >
+                                {{ sourceFor(connection)?.verified ? '同步进度' : '个人页待适配' }}
+                            </button>
+                        </template>
+                        <template v-if="taskFor(connection)?.state==='running'">
+                            <button
+                                class="track-btn primary"
+                                v-if="taskFor(connection)?.action==='login'"
+                                @click="action(connection,'finish')"
+                                :disabled="saving"
+                            >
+                                完成登录
+                            </button>
+                            <button class="track-btn" @click="action(connection,'cancel')" :disabled="saving">
+                                取消任务
+                            </button>
+                        </template>
+                        <button
+                            class="track-text"
+                            @click="action(connection,'disconnect')"
+                            :disabled="saving || taskFor(connection)?.state==='running'"
+                        >
+                            移除本机会话
+                        </button>
+                    </div>
+                </article>
+                <p v-if="!connections.length" class="tracking-caption">
+                    还没有官网连接，先选择来源并添加。
+                </p>
+                <p class="tracking-caption">
+                    登录在独立浏览器中手动完成；会话通过 Windows DPAPI 加密保存在本机。已验证来源支持可选定时同步，关闭应用服务后不会继续运行。
+                </p>
+                <details v-if="runs.length" class="tracking-sync-history">
+                    <summary>
+                        最近同步记录
+                    </summary>
+                    <p v-for="run in runs" :key="run.id">
+                        {{ run.company_name }} · {{ date(run.started_at) }} · {{ run.state==='done' ? '已完成' : run.state==='running' ? '进行中' : '未成功' }} · 读取{{ run.received }}条 / 变化{{ run.changed }}条 {{ run.error }}
+                    </p>
+                </details>
+            </div>
+        </section>
+    </div>
+</script>
+{% endraw %}

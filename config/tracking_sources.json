@@ -1,0 +1,42 @@
+[
+  {
+    "id": "sii",
+    "name": "上海创智学院",
+    "portal_url": "https://sii-czxy.jobs.feishu.cn/campus",
+    "allowed_hosts": [
+      "sii-czxy.jobs.feishu.cn",
+      "passport.feishu.cn"
+    ],
+    "adapter": "feishu_applications",
+    "verified": true,
+    "note": "已使用保存会话真实验证两条应聘记录；按官方投递编号同步，状态与高亮步骤交叉核验",
+    "applications_url": "https://sii-czxy.jobs.feishu.cn/campus/position/application",
+    "applications_api_path": "/api/v1/search/user/applications"
+  },
+  {
+    "id": "huawei",
+    "name": "华为",
+    "portal_url": "https://career.huawei.com/",
+    "allowed_hosts": [
+      "career.huawei.com",
+      "uniportal.huawei.com"
+    ],
+    "adapter": "pending",
+    "verified": false,
+    "note": "官网个人中心→我的申请；个人页字段及接口需登录后验证"
+  },
+  {
+    "id": "bytedance",
+    "name": "字节跳动",
+    "portal_url": "https://jobs.bytedance.com/campus/",
+    "allowed_hosts": [
+      "jobs.bytedance.com",
+      "bytedance.jobs.feishu.cn",
+      "job.bytedance.com",
+      "passport.feishu.cn"
+    ],
+    "adapter": "pending",
+    "verified": false,
+    "note": "已核对公开校招入口；个人应聘记录需登录后适配验证"
+  }
+]
